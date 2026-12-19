@@ -1,0 +1,493 @@
+{
+  "entities": {
+    "CompanyProfile": {
+      "title": "CompanyProfile",
+      "description": "Dados cadastrais, fiscais e preferências de alerta de uma empresa pertencente a um usuário autenticado.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "razaoSocial": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "nomeFantasia": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "cnpj": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^[0-9./\\-]*$"
+        },
+        "inscricaoMunicipal": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "inscricaoEstadual": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "regimeTributario": {
+          "type": "string",
+          "enum": ["mei", "simples_nacional", "lucro_presumido", "lucro_real"]
+        },
+        "aliquotaSimples": {
+          "type": "number",
+          "description": "Alíquota efetiva estimada em porcentagem (0 a 40)."
+        },
+        "emailFiscal": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "telefone": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "endereco": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "cidadeUf": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "invoicePrefix": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "nextInvoiceNumber": {
+          "type": "number"
+        },
+        "alertDaysBefore": {
+          "type": "number"
+        },
+        "notifyOverdue": {
+          "type": "boolean"
+        },
+        "demoSeeded": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "razaoSocial", "regimeTributario", "aliquotaSimples", "nextInvoiceNumber", "alertDaysBefore", "notifyOverdue", "createdAt", "updatedAt"]
+    },
+    "BankAccount": {
+      "title": "BankAccount",
+      "description": "Conta bancária ou caixa físico conectado/gerenciado para conciliação e saldo consolidado.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "bankName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "bankCode": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "agency": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "accountNumber": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "accountType": {
+          "type": "string",
+          "enum": ["corrente", "pagamento", "poupanca", "caixa"]
+        },
+        "initialBalance": {
+          "type": "number"
+        },
+        "connectionStatus": {
+          "type": "string",
+          "enum": ["connected", "manual", "sync_required"]
+        },
+        "lastSyncAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "color": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "name", "bankName", "accountType", "initialBalance", "connectionStatus", "createdAt", "updatedAt"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Lançamento financeiro no fluxo de caixa (receita, despesa ou transferência).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["income", "expense", "transfer"]
+        },
+        "description": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "counterparty": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "costCenter": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "amount": {
+          "type": "number"
+        },
+        "dueDate": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "paymentDate": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "paid", "received", "overdue"]
+        },
+        "bankAccountId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "invoiceId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "recurrence": {
+          "type": "string",
+          "enum": ["none", "monthly", "quarterly", "yearly"]
+        },
+        "reconciled": {
+          "type": "boolean"
+        },
+        "source": {
+          "type": "string",
+          "enum": ["manual", "invoice", "bank_import"]
+        },
+        "externalRef": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "type", "description", "category", "amount", "dueDate", "status", "recurrence", "reconciled", "source", "createdAt", "updatedAt"]
+    },
+    "Invoice": {
+      "title": "Invoice",
+      "description": "Nota fiscal (NFS-e, NF-e ou NFC-e) com itens limitados a 15 por documento, cálculo tributário e trava terminal ao cancelar.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "number": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "series": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "type": {
+          "type": "string",
+          "enum": ["NFSe", "NFe", "NFCe"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "authorized", "cancelled"]
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140
+        },
+        "customerDoc": {
+          "type": "string",
+          "minLength": 11,
+          "maxLength": 20
+        },
+        "customerEmail": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "customerAddress": {
+          "type": "string",
+          "maxLength": 220
+        },
+        "issueDate": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "dueDate": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "items": {
+          "type": "array",
+          "description": "Lista limitada a no máximo 15 itens por nota fiscal."
+        },
+        "subtotal": {
+          "type": "number"
+        },
+        "discount": {
+          "type": "number"
+        },
+        "taxIss": {
+          "type": "number"
+        },
+        "taxPis": {
+          "type": "number"
+        },
+        "taxCofins": {
+          "type": "number"
+        },
+        "taxIrrf": {
+          "type": "number"
+        },
+        "taxCsll": {
+          "type": "number"
+        },
+        "estimatedDas": {
+          "type": "number"
+        },
+        "totalAmount": {
+          "type": "number"
+        },
+        "netAmount": {
+          "type": "number"
+        },
+        "accessKey": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "cancelReason": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "linkedTransactionId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "number", "series", "type", "status", "customerName", "customerDoc", "issueDate", "dueDate", "items", "subtotal", "discount", "totalAmount", "netAmount", "createdAt", "updatedAt"]
+    },
+    "CategorizationRule": {
+      "title": "CategorizationRule",
+      "description": "Regra automática para categorizar lançamentos importados via extrato OFX/CSV.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "keyword": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "matchType": {
+          "type": "string",
+          "enum": ["income", "expense", "any"]
+        },
+        "category": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "keyword", "matchType", "category", "active", "createdAt", "updatedAt"]
+    },
+    "AlertDismissal": {
+      "title": "AlertDismissal",
+      "description": "Registro de alerta de vencimento dispensado ou adiado pelo usuário.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "transactionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "status": {
+          "type": "string",
+          "enum": ["dismissed", "snoozed"]
+        },
+        "snoozeUntil": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "transactionId", "status", "createdAt", "updatedAt"]
+    },
+    "BankImportLog": {
+      "title": "BankImportLog",
+      "description": "Histórico de importações de extratos bancários OFX/CSV.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "bankAccountId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "fileName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "format": {
+          "type": "string",
+          "enum": ["OFX", "CSV", "SYNC"]
+        },
+        "importedCount": {
+          "type": "number"
+        },
+        "skippedDuplicates": {
+          "type": "number"
+        },
+        "autoCategorizedCount": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "bankAccountId", "fileName", "format", "importedCount", "skippedDuplicates", "autoCategorizedCount", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/profile/{docId}": {
+      "schema": { "$ref": "#/entities/CompanyProfile" },
+      "description": "Perfil fiscal e preferências da empresa (restrito ao proprietário)."
+    },
+    "/users/{userId}/bankAccounts/{accountId}": {
+      "schema": { "$ref": "#/entities/BankAccount" },
+      "description": "Contas bancárias e caixas conectados do usuário."
+    },
+    "/users/{userId}/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "Lançamentos de fluxo de caixa (receitas, despesas, transferências)."
+    },
+    "/users/{userId}/invoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/Invoice" },
+      "description": "Notas fiscais emitidas e rascunhos (NFS-e, NF-e, NFC-e)."
+    },
+    "/users/{userId}/categorizationRules/{ruleId}": {
+      "schema": { "$ref": "#/entities/CategorizationRule" },
+      "description": "Regras automáticas de categorização bancária."
+    },
+    "/users/{userId}/alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/AlertDismissal" },
+      "description": "Alertas de vencimento dispensados ou adiados."
+    },
+    "/users/{userId}/imports/{importId}": {
+      "schema": { "$ref": "#/entities/BankImportLog" },
+      "description": "Histórico de importações de extratos OFX/CSV e sincronizações."
+    }
+  }
+}

@@ -1,0 +1,446 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Global Hardened Primitives
+    // ---------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isOptString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptBool(data, field) {
+      return !(field in data) || data[field] is bool;
+    }
+
+    function isOptNumber(data, field, minVal, maxVal) {
+      return !(field in data) || (data[field] is number && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    function isIsoDate(val) {
+      return val is string && val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isOptIsoDateOrEmpty(data, field) {
+      return !(field in data) || (data[field] is string && (data[field].size() == 0 || isIsoDate(data[field])));
+    }
+
+    // ---------------------------------------------------------
+    // Entity Validation Blueprints (Anti-Update-Gap)
+    // ---------------------------------------------------------
+    function isValidCompanyProfile(data, userId) {
+      return data.ownerId is string && data.ownerId == userId
+        && data.razaoSocial is string && data.razaoSocial.size() >= 2 && data.razaoSocial.size() <= 160
+        && data.regimeTributario in ['mei', 'simples_nacional', 'lucro_presumido', 'lucro_real']
+        && data.aliquotaSimples is number && data.aliquotaSimples >= 0 && data.aliquotaSimples <= 40
+        && data.nextInvoiceNumber is number && data.nextInvoiceNumber >= 1 && data.nextInvoiceNumber <= 99999999
+        && data.alertDaysBefore is number && data.alertDaysBefore >= 0 && data.alertDaysBefore <= 90
+        && data.notifyOverdue is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isOptString(data, 'nomeFantasia', 120)
+        && (!('cnpj' in data) || (data.cnpj is string && data.cnpj.size() <= 20 && data.cnpj.matches('^[0-9./\\-]*$')))
+        && isOptString(data, 'inscricaoMunicipal', 40)
+        && isOptString(data, 'inscricaoEstadual', 40)
+        && isOptString(data, 'emailFiscal', 160)
+        && isOptString(data, 'telefone', 30)
+        && isOptString(data, 'endereco', 240)
+        && isOptString(data, 'cidadeUf', 80)
+        && isOptString(data, 'invoicePrefix', 16)
+        && isOptBool(data, 'demoSeeded');
+    }
+
+    function isValidBankAccount(data, userId) {
+      return data.ownerId is string && data.ownerId == userId
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 80
+        && data.bankName is string && data.bankName.size() >= 2 && data.bankName.size() <= 80
+        && data.accountType in ['corrente', 'pagamento', 'poupanca', 'caixa']
+        && data.initialBalance is number && data.initialBalance >= -100000000 && data.initialBalance <= 1000000000
+        && data.connectionStatus in ['connected', 'manual', 'sync_required']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isOptString(data, 'bankCode', 10)
+        && isOptString(data, 'agency', 20)
+        && isOptString(data, 'accountNumber', 30)
+        && isOptString(data, 'lastSyncAt', 40)
+        && isOptString(data, 'color', 16);
+    }
+
+    function isValidTransaction(data, userId) {
+      return data.ownerId is string && data.ownerId == userId
+        && data.type in ['income', 'expense', 'transfer']
+        && data.description is string && data.description.size() >= 2 && data.description.size() <= 160
+        && data.category is string && data.category.size() >= 2 && data.category.size() <= 60
+        && data.amount is number && data.amount > 0 && data.amount <= 1000000000
+        && isIsoDate(data.dueDate)
+        && data.status in ['pending', 'paid', 'received', 'overdue']
+        && data.recurrence in ['none', 'monthly', 'quarterly', 'yearly']
+        && data.reconciled is bool
+        && data.source in ['manual', 'invoice', 'bank_import']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isOptString(data, 'counterparty', 120)
+        && isOptString(data, 'costCenter', 60)
+        && isOptIsoDateOrEmpty(data, 'paymentDate')
+        && isOptString(data, 'bankAccountId', 128)
+        && isOptString(data, 'invoiceId', 128)
+        && isOptString(data, 'externalRef', 100)
+        && isOptString(data, 'notes', 500);
+    }
+
+    function isValidInvoice(data, userId) {
+      return data.ownerId is string && data.ownerId == userId
+        && data.number is string && data.number.size() >= 1 && data.number.size() <= 32
+        && data.series is string && data.series.size() >= 1 && data.series.size() <= 10
+        && data.type in ['NFSe', 'NFe', 'NFCe']
+        && data.status in ['draft', 'authorized', 'cancelled']
+        && data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 140
+        && data.customerDoc is string && data.customerDoc.size() >= 11 && data.customerDoc.size() <= 20
+        && isIsoDate(data.issueDate)
+        && isIsoDate(data.dueDate)
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 15 && data.items[0] is map
+        && data.subtotal is number && data.subtotal >= 0 && data.subtotal <= 1000000000
+        && data.discount is number && data.discount >= 0 && data.discount <= data.subtotal
+        && data.totalAmount is number && data.totalAmount >= 0 && data.totalAmount <= 1000000000
+        && data.netAmount is number && data.netAmount >= 0 && data.netAmount <= 1000000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isOptString(data, 'customerEmail', 160)
+        && isOptString(data, 'customerAddress', 220)
+        && isOptNumber(data, 'taxIss', 0, 100000000)
+        && isOptNumber(data, 'taxPis', 0, 100000000)
+        && isOptNumber(data, 'taxCofins', 0, 100000000)
+        && isOptNumber(data, 'taxIrrf', 0, 100000000)
+        && isOptNumber(data, 'taxCsll', 0, 100000000)
+        && isOptNumber(data, 'estimatedDas', 0, 100000000)
+        && isOptString(data, 'accessKey', 60)
+        && isOptString(data, 'notes', 500)
+        && isOptString(data, 'cancelReason', 300)
+        && isOptString(data, 'linkedTransactionId', 128);
+    }
+
+    function isValidCategorizationRule(data, userId) {
+      return data.ownerId is string && data.ownerId == userId
+        && data.keyword is string && data.keyword.size() >= 2 && data.keyword.size() <= 60
+        && data.matchType in ['income', 'expense', 'any']
+        && data.category is string && data.category.size() >= 2 && data.category.size() <= 60
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAlertDismissal(data, userId) {
+      return data.ownerId is string && data.ownerId == userId
+        && data.transactionId is string && data.transactionId.size() >= 1 && data.transactionId.size() <= 128
+        && data.status in ['dismissed', 'snoozed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isOptIsoDateOrEmpty(data, 'snoozeUntil');
+    }
+
+    function isValidBankImportLog(data, userId) {
+      return data.ownerId is string && data.ownerId == userId
+        && data.bankAccountId is string && data.bankAccountId.size() >= 1 && data.bankAccountId.size() <= 128
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 140
+        && data.format in ['OFX', 'CSV', 'SYNC']
+        && data.importedCount is number && data.importedCount >= 0 && data.importedCount <= 10000
+        && data.skippedDuplicates is number && data.skippedDuplicates >= 0 && data.skippedDuplicates <= 10000
+        && data.autoCategorizedCount is number && data.autoCategorizedCount >= 0 && data.autoCategorizedCount <= 10000
+        && data.createdAt is timestamp;
+    }
+
+    // ---------------------------------------------------------
+    // Tenant-Isolated Accounting Workspace (/users/{userId})
+    // ---------------------------------------------------------
+    match /users/{userId} {
+
+      // 1. Company Fiscal Profile (PII isolated strictly to owner)
+      match /profile/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId) && docId == 'company'
+          && isValidCompanyProfile(incoming(), userId)
+          && incoming().keys().hasAll([
+            'ownerId', 'razaoSocial', 'regimeTributario', 'aliquotaSimples',
+            'nextInvoiceNumber', 'alertDaysBefore', 'notifyOverdue',
+            'createdAt', 'updatedAt'
+          ])
+          && incoming().keys().hasOnly([
+            'ownerId', 'razaoSocial', 'nomeFantasia', 'cnpj',
+            'inscricaoMunicipal', 'inscricaoEstadual', 'regimeTributario',
+            'aliquotaSimples', 'emailFiscal', 'telefone', 'endereco', 'cidadeUf',
+            'invoicePrefix', 'nextInvoiceNumber', 'alertDaysBefore',
+            'notifyOverdue', 'demoSeeded', 'createdAt', 'updatedAt'
+          ])
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId) && docId == 'company'
+          && isValidCompanyProfile(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'razaoSocial', 'nomeFantasia', 'cnpj', 'inscricaoMunicipal',
+            'inscricaoEstadual', 'regimeTributario', 'aliquotaSimples',
+            'emailFiscal', 'telefone', 'endereco', 'cidadeUf',
+            'invoicePrefix', 'nextInvoiceNumber', 'alertDaysBefore',
+            'notifyOverdue', 'demoSeeded', 'updatedAt'
+          ]);
+
+        allow delete: if false;
+      }
+
+      // 2. Bank Accounts
+      match /bankAccounts/{accountId} {
+        allow get: if isValidId(userId) && isValidId(accountId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId) && isValidId(accountId)
+          && isValidBankAccount(incoming(), userId)
+          && incoming().keys().hasAll([
+            'ownerId', 'name', 'bankName', 'accountType',
+            'initialBalance', 'connectionStatus', 'createdAt', 'updatedAt'
+          ])
+          && incoming().keys().hasOnly([
+            'ownerId', 'name', 'bankName', 'bankCode', 'agency',
+            'accountNumber', 'accountType', 'initialBalance',
+            'connectionStatus', 'lastSyncAt', 'color', 'createdAt', 'updatedAt'
+          ])
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId) && isValidId(accountId)
+          && isValidBankAccount(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'bankName', 'bankCode', 'agency', 'accountNumber',
+            'accountType', 'initialBalance', 'connectionStatus',
+            'lastSyncAt', 'color', 'updatedAt'
+          ]);
+
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(accountId);
+      }
+
+      // 3. Cash Flow Transactions
+      match /transactions/{transactionId} {
+        allow get: if isValidId(userId) && isValidId(transactionId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId) && isValidId(transactionId)
+          && isValidTransaction(incoming(), userId)
+          && incoming().keys().hasAll([
+            'ownerId', 'type', 'description', 'category', 'amount',
+            'dueDate', 'status', 'recurrence', 'reconciled', 'source',
+            'createdAt', 'updatedAt'
+          ])
+          && incoming().keys().hasOnly([
+            'ownerId', 'type', 'description', 'counterparty', 'category',
+            'costCenter', 'amount', 'dueDate', 'paymentDate', 'status',
+            'bankAccountId', 'invoiceId', 'recurrence', 'reconciled',
+            'source', 'externalRef', 'notes', 'createdAt', 'updatedAt'
+          ])
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId) && isValidId(transactionId)
+          && isValidTransaction(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paymentDate', 'reconciled', 'bankAccountId', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['dueDate', 'status', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['reconciled', 'bankAccountId', 'externalRef', 'category', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly([
+              'type', 'description', 'counterparty', 'category', 'costCenter',
+              'amount', 'dueDate', 'paymentDate', 'status', 'bankAccountId',
+              'invoiceId', 'recurrence', 'reconciled', 'notes', 'updatedAt'
+            ])
+          );
+
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(transactionId);
+      }
+
+      // 4. Invoices (NF-e / NFS-e / NFC-e) with Terminal State Lock on 'cancelled'
+      match /invoices/{invoiceId} {
+        allow get: if isValidId(userId) && isValidId(invoiceId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId) && isValidId(invoiceId)
+          && isValidInvoice(incoming(), userId)
+          && incoming().status in ['draft', 'authorized']
+          && incoming().keys().hasAll([
+            'ownerId', 'number', 'series', 'type', 'status',
+            'customerName', 'customerDoc', 'issueDate', 'dueDate',
+            'items', 'subtotal', 'discount', 'totalAmount', 'netAmount',
+            'createdAt', 'updatedAt'
+          ])
+          && incoming().keys().hasOnly([
+            'ownerId', 'number', 'series', 'type', 'status',
+            'customerName', 'customerDoc', 'customerEmail', 'customerAddress',
+            'issueDate', 'dueDate', 'items', 'subtotal', 'discount',
+            'taxIss', 'taxPis', 'taxCofins', 'taxIrrf', 'taxCsll',
+            'estimatedDas', 'totalAmount', 'netAmount', 'accessKey',
+            'notes', 'cancelReason', 'linkedTransactionId',
+            'createdAt', 'updatedAt'
+          ])
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId) && isValidId(invoiceId)
+          && isValidInvoice(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && existing().status != 'cancelled'
+          && (
+            (existing().status == 'draft'
+              && incoming().status in ['draft', 'authorized', 'cancelled']
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'number', 'series', 'type', 'status', 'customerName',
+                'customerDoc', 'customerEmail', 'customerAddress',
+                'issueDate', 'dueDate', 'items', 'subtotal', 'discount',
+                'taxIss', 'taxPis', 'taxCofins', 'taxIrrf', 'taxCsll',
+                'estimatedDas', 'totalAmount', 'netAmount', 'accessKey',
+                'notes', 'cancelReason', 'linkedTransactionId', 'updatedAt'
+              ]))
+            || (existing().status == 'authorized'
+              && incoming().status == 'cancelled'
+              && incoming().cancelReason is string
+              && incoming().cancelReason.size() >= 5
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'cancelReason', 'updatedAt']))
+            || (existing().status == 'authorized'
+              && incoming().status == 'authorized'
+              && incoming().diff(existing()).affectedKeys().hasOnly(['linkedTransactionId', 'notes', 'updatedAt']))
+          );
+
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId) && isValidId(invoiceId)
+          && existing().status == 'draft';
+      }
+
+      // 5. Automatic Bank Categorization Rules
+      match /categorizationRules/{ruleId} {
+        allow get: if isValidId(userId) && isValidId(ruleId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId) && isValidId(ruleId)
+          && isValidCategorizationRule(incoming(), userId)
+          && incoming().keys().hasAll([
+            'ownerId', 'keyword', 'matchType', 'category', 'active',
+            'createdAt', 'updatedAt'
+          ])
+          && incoming().keys().hasOnly([
+            'ownerId', 'keyword', 'matchType', 'category', 'active',
+            'createdAt', 'updatedAt'
+          ])
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId) && isValidId(ruleId)
+          && isValidCategorizationRule(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'keyword', 'matchType', 'category', 'active', 'updatedAt'
+          ]);
+
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(ruleId);
+      }
+
+      // 6. Alert Dismissals & Snoozes
+      match /alerts/{alertId} {
+        allow get: if isValidId(userId) && isValidId(alertId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId) && isValidId(alertId)
+          && isValidAlertDismissal(incoming(), userId)
+          && incoming().keys().hasAll(['ownerId', 'transactionId', 'status', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'transactionId', 'status', 'snoozeUntil', 'createdAt', 'updatedAt'])
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId) && isValidId(alertId)
+          && isValidAlertDismissal(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'snoozeUntil', 'updatedAt']);
+
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(alertId);
+      }
+
+      // 7. Immutable Bank Import Logs
+      match /imports/{importId} {
+        allow get: if isValidId(userId) && isValidId(importId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId) && isValidId(importId)
+          && isValidBankImportLog(incoming(), userId)
+          && incoming().keys().hasAll([
+            'ownerId', 'bankAccountId', 'fileName', 'format',
+            'importedCount', 'skippedDuplicates', 'autoCategorizedCount', 'createdAt'
+          ])
+          && incoming().keys().hasOnly([
+            'ownerId', 'bankAccountId', 'fileName', 'format',
+            'importedCount', 'skippedDuplicates', 'autoCategorizedCount', 'createdAt'
+          ])
+          && incoming().createdAt == request.time;
+
+        allow update, delete: if false;
+      }
+    }
+  }
+}
